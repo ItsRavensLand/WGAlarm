@@ -73,6 +73,7 @@ local function GetRealmDB()
 	if WGAlarmDB.alarmMinutes == nil then WGAlarmDB.alarmMinutes = DEFAULT_ALARM_MIN end
 	if WGAlarmDB.showPill == nil then WGAlarmDB.showPill = true end
 	if WGAlarmDB.locked == nil then WGAlarmDB.locked = false end
+	if WGAlarmDB.autoQueue == nil then WGAlarmDB.autoQueue = true end
 
 	realmKey = realmKey or GetRealmName() or "Default"
 	if not WGAlarmDB.realms[realmKey] then
@@ -484,6 +485,39 @@ function WGA:OnMapUpdate()
 	end
 end
 
+function WGA:OnGossipShow()
+	GetRealmDB()
+	if not WGAlarmDB.autoQueue or IsShiftKeyDown() then return end
+	if not GetGossipOptions or not SelectGossipOption then return end
+
+	local opts = { GetGossipOptions() }
+	local npcName = string.lower(UnitName("npc") or "")
+	local isWGNpc = string.find(npcName, "wintergrasp", 1, true)
+		or string.find(npcName, "braedin", 1, true)
+		or string.find(npcName, "surdiel", 1, true)
+
+	for i = 1, #opts, 2 do
+		local text = string.lower(tostring(opts[i] or ""))
+		local icon = string.lower(tostring(opts[i + 1] or ""))
+		local optIndex = (i + 1) / 2
+
+		local isWGQueueText = string.find(text, "wintergrasp", 1, true) and (
+			string.find(text, "queue", 1, true)
+			or string.find(text, "join", 1, true)
+			or string.find(text, "battle", 1, true)
+			or string.find(text, "sign", 1, true)
+			or string.find(text, "enter", 1, true)
+		)
+		local isWGBattleIcon = isWGNpc and (icon == "battlemaster" or icon == "gossip")
+
+		if isWGQueueText or isWGBattleIcon then
+			SelectGossipOption(optIndex)
+			Print("|cff33ff55Instant-queued for Wintergrasp!|r (hold Shift to skip)")
+			return
+		end
+	end
+end
+
 -- ElvUI Options (/ec -> WGAlarm) ------------------------------------
 
 function WGA:BuildOptions()
@@ -523,6 +557,17 @@ function WGA:BuildOptions()
 					local rdb = GetRealmDB()
 					WGAlarmDB.alarmMinutes = math.floor(val)
 					rdb.alarmedFor = 0
+				end,
+			},
+			autoQueue = {
+				order = 3.5,
+				type = "toggle",
+				name = "Instant Queue on NPC Talk",
+				desc = "Automatically clicks the Wintergrasp queue dialog option the instant you open the Battlemaster NPC (hold Shift to skip).",
+				get = function() return WGAlarmDB and WGAlarmDB.autoQueue ~= false end,
+				set = function(_, val)
+					GetRealmDB()
+					WGAlarmDB.autoQueue = val
 				end,
 			},
 			testBtn = {
@@ -578,14 +623,18 @@ function WGA:Initialize()
 		self:RegisterEvent("ZONE_CHANGED_NEW_AREA", "OnZoneSync")
 		self:RegisterEvent("UPDATE_WORLD_STATES", "OnMapUpdate")
 		self:RegisterEvent("WORLD_MAP_UPDATE", "OnMapUpdate")
+		self:RegisterEvent("GOSSIP_SHOW", "OnGossipShow")
 	else
 		driver:RegisterEvent("PLAYER_ENTERING_WORLD")
 		driver:RegisterEvent("ZONE_CHANGED_NEW_AREA")
 		driver:RegisterEvent("UPDATE_WORLD_STATES")
 		driver:RegisterEvent("WORLD_MAP_UPDATE")
+		driver:RegisterEvent("GOSSIP_SHOW")
 		driver:SetScript("OnEvent", function(_, event)
 			if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
 				WGA:OnZoneSync()
+			elseif event == "GOSSIP_SHOW" then
+				WGA:OnGossipShow()
 			else
 				WGA:OnMapUpdate()
 			end
@@ -670,6 +719,9 @@ SlashCmdList["WGALARM"] = function(msg)
 	elseif cmd == "unlock" then
 		WGAlarmDB.locked = false
 		Print("Countdown box unlocked (drag to move).")
+	elseif cmd == "autoqueue" or cmd == "queue" then
+		WGAlarmDB.autoQueue = not WGAlarmDB.autoQueue
+		Print("Instant WG Queue on NPC talk: " .. (WGAlarmDB.autoQueue and "|cff33ff55ON|r" or "|cffff4444OFF|r"))
 	elseif cmd == "debug" then
 		local wt = GetWintergraspWaitTime and GetWintergraspWaitTime() or "nil"
 		local inInst, instType = IsInInstance()
