@@ -1,0 +1,9 @@
+## Interface: 30300
+## Title: |cff1784d1ElvUI|r WGAlarm
+## Notes: Lightweight Wintergrasp timer & 15-minute alarm for ElvUI 6.09 (WotLK 3.3.5a)
+## Author: ItsRavensLand
+## Version: 1.1.0
+## RequiredDeps: ElvUI
+## SavedVariables: WGAlarmDB
+
+WGAlarm.lua
