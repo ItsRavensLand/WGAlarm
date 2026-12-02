@@ -1,14 +1,22 @@
 ----------------------------------------------------------------------
--- ElvUI WGAlarm (WotLK 3.3.5a / ElvUI 6.09 / Lua 5.1)
+-- WGAlarm (WotLK 3.3.5a / Lua 5.1)
+-- Works both WITH ElvUI (/moveui + /ec options + ElvUI skinning)
+-- and WITHOUT ElvUI (standalone Standard Blizzard UI + drag-to-move).
 -- Syncs the Wintergrasp timer once via GetWintergraspWaitTime(),
 -- remembers it across zones/relogs per realm, and fires a visual +
 -- audio alarm 15 minutes before Wintergrasp starts.
--- Integrated with ElvUI /moveui and /ec options.
 ----------------------------------------------------------------------
 
-local E, L, V, P, G = unpack(ElvUI)
-local WGA = E:NewModule("WGAlarm", "AceEvent-3.0")
-E.WGAlarm = WGA
+local ADDON_NAME = ...
+
+local E = (_G.ElvUI and type(_G.ElvUI) == "table") and select(1, unpack(_G.ElvUI)) or nil
+local WGA
+if E then
+	WGA = E:NewModule("WGAlarm", "AceEvent-3.0")
+	E.WGAlarm = WGA
+else
+	WGA = {}
+end
 
 local DEFAULT_ALARM_MIN = 15
 local BATTLE_DURATION = 1800 -- 30 minutes
@@ -24,6 +32,21 @@ local wgActiveNow = false
 
 -- Helpers -----------------------------------------------------------
 
+local function GetUIParent()
+	return (E and E.UIParent) or UIParent
+end
+
+local function GetFont()
+	return (E and E.media and E.media.normFont) or "Fonts\\FRIZQT__.TTF"
+end
+
+local function GetBorderColor()
+	if E and E.media and E.media.bordercolor then
+		return unpack(E.media.bordercolor)
+	end
+	return 0.28, 0.30, 0.36
+end
+
 local function FormatTime(sec)
 	if sec < 0 then sec = 0 end
 	local h = math.floor(sec / 3600)
@@ -37,7 +60,11 @@ local function FormatTime(sec)
 end
 
 local function Print(msg)
-	E:Print("|cff33ccff[WGAlarm]|r " .. tostring(msg))
+	if E and E.Print then
+		E:Print("|cff33ccff[WGAlarm]|r " .. tostring(msg))
+	else
+		DEFAULT_CHAT_FRAME:AddMessage("|cff33ccff[WGAlarm]|r " .. tostring(msg))
+	end
 end
 
 local function GetRealmDB()
@@ -45,6 +72,7 @@ local function GetRealmDB()
 	if not WGAlarmDB.realms then WGAlarmDB.realms = {} end
 	if WGAlarmDB.alarmMinutes == nil then WGAlarmDB.alarmMinutes = DEFAULT_ALARM_MIN end
 	if WGAlarmDB.showPill == nil then WGAlarmDB.showPill = true end
+	if WGAlarmDB.locked == nil then WGAlarmDB.locked = false end
 
 	realmKey = realmKey or GetRealmName() or "Default"
 	if not WGAlarmDB.realms[realmKey] then
@@ -55,8 +83,6 @@ local function GetRealmDB()
 	end
 	return WGAlarmDB.realms[realmKey]
 end
-
--- Sync with Blizzard's 3.3.5a GetWintergraspWaitTime() --------------
 
 -- Silently check Northrend map landmark (without opening WorldMapFrame)
 local function CheckWintergraspLandmark()
@@ -78,7 +104,6 @@ local function CheckWintergraspLandmark()
 		end
 	end
 
-	-- Restore previous map state cleanly
 	if prevCont and prevCont >= 0 then
 		if prevZone and prevZone > 0 then
 			SetMapZoom(prevCont, prevZone)
@@ -92,6 +117,8 @@ local function CheckWintergraspLandmark()
 
 	return texIdx
 end
+
+-- Sync with Blizzard's 3.3.5a GetWintergraspWaitTime() --------------
 
 function WGA:SyncWintergraspTime(force)
 	local now = GetTime()
@@ -119,9 +146,9 @@ function WGA:SyncWintergraspTime(force)
 		return true
 	end
 
-	-- If GetWintergraspWaitTime() is nil/0, check if WG is currently in progress:
+	-- Fallback when GetWintergraspWaitTime() is nil/0:
 	-- 1) Northrend landmark textureIndex == 101 (contested / in dispute)
-	-- 2) Player is outdoors in Northrend (continent 4) where GetWintergraspWaitTime() is nil ONLY during an active battle
+	-- 2) Outdoors in Northrend (continent 4), where waitTime is nil only during active WG
 	local texIdx = CheckWintergraspLandmark()
 	if texIdx == 101 then
 		wgActiveNow = true
@@ -138,28 +165,42 @@ function WGA:SyncWintergraspTime(force)
 	return false
 end
 
--- UI Creation (ElvUI styled + /moveui movers) -----------------------
+-- UI Creation (ElvUI /moveui OR Standalone drag-to-move) ------------
+
+local function SavePillPosition(frame)
+	if not frame or not WGAlarmDB then return end
+	local point, _, relPoint, x, y = frame:GetPoint()
+	WGAlarmDB.pillPos = { point = point, relPoint = relPoint, x = x, y = y }
+end
 
 function WGA:CreatePill()
 	if self.pillFrame then return self.pillFrame end
 
-	local font = (E.media and E.media.normFont) or "Fonts\\FRIZQT__.TTF"
-	local f = CreateFrame("Frame", "WGAlarmPill", E.UIParent)
+	local parent = GetUIParent()
+	local font = GetFont()
+	local f = CreateFrame("Frame", "WGAlarmPill", parent)
 	f:SetSize(100, 24)
-	f:SetPoint("TOP", E.UIParent, "TOP", 0, -24)
+	if not E and WGAlarmDB and WGAlarmDB.pillPos then
+		local p = WGAlarmDB.pillPos
+		f:SetPoint(p.point or "TOP", parent, p.relPoint or "TOP", p.x or 0, p.y or -24)
+	else
+		f:SetPoint("TOP", parent, "TOP", 0, -24)
+	end
 	f:SetFrameStrata("MEDIUM")
 	f:EnableMouse(true)
 
-	if f.SetTemplate then
+	if E and f.SetTemplate then
 		f:SetTemplate("Transparent")
 	else
 		f:SetBackdrop({
 			bgFile = "Interface\\Buttons\\WHITE8X8",
 			edgeFile = "Interface\\Buttons\\WHITE8X8",
+			tile = false,
 			edgeSize = 1,
+			insets = { left = 1, right = 1, top = 1, bottom = 1 },
 		})
-		f:SetBackdropColor(0.06, 0.06, 0.08, 0.82)
-		f:SetBackdropBorderColor(0, 0, 0, 1)
+		f:SetBackdropColor(0.06, 0.06, 0.08, 0.85)
+		f:SetBackdropBorderColor(0.28, 0.30, 0.36, 0.9)
 	end
 
 	local text = f:CreateFontString(nil, "OVERLAY")
@@ -192,14 +233,33 @@ function WGA:CreatePill()
 			GameTooltip:AddLine("Otherwise enter Northrend once or use /wg set <minutes>.", 0.7, 0.7, 0.7)
 		end
 		GameTooltip:AddDoubleLine("Alarm at:", (WGAlarmDB.alarmMinutes or DEFAULT_ALARM_MIN) .. "m before", 0.75, 0.75, 0.75, 1, 0.8, 0.2)
-		GameTooltip:AddLine("Move via /moveui | /wg help for commands", 0.5, 0.5, 0.5)
+		if E then
+			GameTooltip:AddLine("Move via /moveui | /wg help for commands", 0.5, 0.5, 0.5)
+		else
+			GameTooltip:AddLine("Drag to move | /wg help for commands", 0.5, 0.5, 0.5)
+		end
 		GameTooltip:Show()
 	end)
 	f:SetScript("OnLeave", function()
 		GameTooltip:Hide()
 	end)
 
-	E:CreateMover(f, "WGAlarmPillMover", "WGAlarm Timer", nil, nil, nil, "ALL,GENERAL")
+	if E and E.CreateMover then
+		E:CreateMover(f, "WGAlarmPillMover", "WGAlarm Timer", nil, nil, nil, "ALL,GENERAL")
+	else
+		f:SetMovable(true)
+		f:SetClampedToScreen(true)
+		f:RegisterForDrag("LeftButton")
+		f:SetScript("OnDragStart", function(self)
+			if not (WGAlarmDB and WGAlarmDB.locked) then
+				self:StartMoving()
+			end
+		end)
+		f:SetScript("OnDragStop", function(self)
+			self:StopMovingOrSizing()
+			SavePillPosition(self)
+		end)
+	end
 
 	if WGAlarmDB and WGAlarmDB.showPill == false then
 		f:Hide()
@@ -214,21 +274,24 @@ end
 function WGA:CreateBanner()
 	if self.bannerFrame then return self.bannerFrame end
 
-	local font = (E.media and E.media.normFont) or "Fonts\\FRIZQT__.TTF"
-	local f = CreateFrame("Frame", "WGAlarmBanner", E.UIParent)
+	local parent = GetUIParent()
+	local font = GetFont()
+	local f = CreateFrame("Frame", "WGAlarmBanner", parent)
 	f:SetSize(340, 76)
-	f:SetPoint("TOP", E.UIParent, "TOP", 0, -140)
+	f:SetPoint("TOP", parent, "TOP", 0, -140)
 	f:SetFrameStrata("FULLSCREEN_DIALOG")
 	f:SetFrameLevel(50)
 	f:EnableMouse(true)
 
-	if f.SetTemplate then
+	if E and f.SetTemplate then
 		f:SetTemplate("Transparent")
 	else
 		f:SetBackdrop({
 			bgFile = "Interface\\Buttons\\WHITE8X8",
 			edgeFile = "Interface\\Buttons\\WHITE8X8",
+			tile = false,
 			edgeSize = 2,
+			insets = { left = 2, right = 2, top = 2, bottom = 2 },
 		})
 		f:SetBackdropColor(0.06, 0.06, 0.09, 0.94)
 	end
@@ -249,7 +312,7 @@ function WGA:CreateBanner()
 	local btn = CreateFrame("Button", nil, f)
 	btn:SetSize(74, 18)
 	btn:SetPoint("BOTTOM", f, "BOTTOM", 0, 7)
-	if btn.SetTemplate then
+	if E and btn.SetTemplate then
 		btn:SetTemplate("Default")
 	else
 		btn:SetBackdrop({
@@ -272,7 +335,9 @@ function WGA:CreateBanner()
 		bannerHideTimer = nil
 	end)
 
-	E:CreateMover(f, "WGAlarmBannerMover", "WGAlarm Banner", nil, nil, nil, "ALL,GENERAL")
+	if E and E.CreateMover then
+		E:CreateMover(f, "WGAlarmBannerMover", "WGAlarm Banner", nil, nil, nil, "ALL,GENERAL")
+	end
 
 	f:Hide()
 	self.bannerFrame = f
@@ -314,7 +379,7 @@ function WGA:UpdateTimerDisplay()
 		self:SyncWintergraspTime(false)
 	end
 
-	local r, g, b = unpack(E.media.bordercolor or { 0, 0, 0 })
+	local r, g, b = GetBorderColor()
 
 	if wgActiveNow then
 		pill.text:SetText("WG: ACTIVE")
@@ -422,7 +487,7 @@ end
 -- ElvUI Options (/ec -> WGAlarm) ------------------------------------
 
 function WGA:BuildOptions()
-	if not E.Options or not E.Options.args then return end
+	if not E or not E.Options or not E.Options.args then return end
 	E.Options.args.WGAlarm = {
 		order = 100,
 		type = "group",
@@ -477,7 +542,11 @@ function WGA:BuildOptions()
 				func = function()
 					if WGA:SyncWintergraspTime(true) then
 						local rdb = GetRealmDB()
-						Print("Synced! Next Wintergrasp in |cffffff00" .. FormatTime(rdb.nextWG - time()) .. "|r.")
+						if wgActiveNow then
+							Print("|cff33ff55Wintergrasp is currently IN PROGRESS!|r")
+						else
+							Print("Synced! Next Wintergrasp in |cffffff00" .. FormatTime(rdb.nextWG - time()) .. "|r.")
+						end
 					else
 						Print("Could not read WG timer right now (visit Northrend or WG may be active).")
 					end
@@ -497,17 +566,31 @@ function WGA:Initialize()
 	self:CreatePill()
 	self:CreateBanner()
 
-	local driver = CreateFrame("Frame", nil, E.UIParent)
+	local driver = CreateFrame("Frame", nil, GetUIParent())
 	driver:SetSize(1, 1)
 	driver:SetScript("OnUpdate", function(_, elapsed)
 		WGA:OnUpdate(elapsed)
 	end)
 	self.driver = driver
 
-	self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnZoneSync")
-	self:RegisterEvent("ZONE_CHANGED_NEW_AREA", "OnZoneSync")
-	self:RegisterEvent("UPDATE_WORLD_STATES", "OnMapUpdate")
-	self:RegisterEvent("WORLD_MAP_UPDATE", "OnMapUpdate")
+	if E then
+		self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnZoneSync")
+		self:RegisterEvent("ZONE_CHANGED_NEW_AREA", "OnZoneSync")
+		self:RegisterEvent("UPDATE_WORLD_STATES", "OnMapUpdate")
+		self:RegisterEvent("WORLD_MAP_UPDATE", "OnMapUpdate")
+	else
+		driver:RegisterEvent("PLAYER_ENTERING_WORLD")
+		driver:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+		driver:RegisterEvent("UPDATE_WORLD_STATES")
+		driver:RegisterEvent("WORLD_MAP_UPDATE")
+		driver:SetScript("OnEvent", function(_, event)
+			if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" then
+				WGA:OnZoneSync()
+			else
+				WGA:OnMapUpdate()
+			end
+		end)
+	end
 
 	self:SyncWintergraspTime(true)
 	self:UpdateTimerDisplay()
@@ -544,14 +627,19 @@ SlashCmdList["WGALARM"] = function(msg)
 		WGA:TriggerAlarm((WGAlarmDB.alarmMinutes or DEFAULT_ALARM_MIN) * 60, true)
 	elseif cmd == "sync" then
 		if WGA:SyncWintergraspTime(true) then
-			local rem = rdb.nextWG - time()
-			Print("Synced! Next Wintergrasp in |cffffff00" .. FormatTime(rem) .. "|r.")
+			if wgActiveNow then
+				Print("|cff33ff55Wintergrasp is currently IN PROGRESS!|r")
+			else
+				local rem = rdb.nextWG - time()
+				Print("Synced! Next Wintergrasp in |cffffff00" .. FormatTime(rem) .. "|r.")
+			end
 		else
 			Print("Could not read WG timer right now (you may need to be in Northrend, or WG is active).")
 		end
 	elseif cmd == "set" then
 		local mins = tonumber(rest)
 		if mins and mins > 0 and mins <= 300 then
+			wgActiveNow = false
 			rdb.nextWG = time() + math.floor(mins * 60)
 			rdb.alarmedFor = 0
 			WGA:UpdateTimerDisplay()
@@ -571,20 +659,28 @@ SlashCmdList["WGALARM"] = function(msg)
 	elseif cmd == "show" then
 		WGAlarmDB.showPill = true
 		if WGA.pillFrame then WGA.pillFrame:Show() end
-		Print("Countdown box shown (move with /moveui).")
+		Print("Countdown box shown.")
 	elseif cmd == "hide" then
 		WGAlarmDB.showPill = false
 		if WGA.pillFrame then WGA.pillFrame:Hide() end
 		Print("Countdown box hidden (15m alarm still active!).")
+	elseif cmd == "lock" then
+		WGAlarmDB.locked = true
+		Print("Countdown box locked.")
+	elseif cmd == "unlock" then
+		WGAlarmDB.locked = false
+		Print("Countdown box unlocked (drag to move).")
 	elseif cmd == "debug" then
 		local wt = GetWintergraspWaitTime and GetWintergraspWaitTime() or "nil"
 		local inInst, instType = IsInInstance()
 		local lm = CheckWintergraspLandmark()
 		Print("Debug: waitTime=" .. tostring(wt) .. ", landmark=" .. tostring(lm) .. ", inInstance=" .. tostring(inInst) .. "(" .. tostring(instType) .. "), savedNextWG=" .. tostring(rdb.nextWG))
 	elseif cmd == "config" or cmd == "options" then
-		WGA:BuildOptions()
-		if E.ToggleOptionsUI then
+		if E and E.ToggleOptionsUI then
+			WGA:BuildOptions()
 			E:ToggleOptionsUI("WGAlarm")
+		else
+			Print("ElvUI not loaded — use |cffffff00/wg help|r for slash commands.")
 		end
 	else
 		Print("Commands:")
@@ -594,20 +690,37 @@ SlashCmdList["WGALARM"] = function(msg)
 		Print("  |cffffff00/wg set <min>|r - Manually set minutes until WG")
 		Print("  |cffffff00/wg alarm <min>|r - Change alarm lead time (default 15)")
 		Print("  |cffffff00/wg show / hide|r - Toggle the countdown box")
-		Print("  |cffffff00/wg config|r - Open ElvUI WGAlarm options")
-		Print("  Use |cffffff00/moveui|r to move the Timer and Banner!")
+		if E then
+			Print("  |cffffff00/wg config|r - Open ElvUI WGAlarm options")
+			Print("  Use |cffffff00/moveui|r to move the Timer and Banner!")
+		else
+			Print("  |cffffff00/wg lock / unlock|r - Lock/unlock dragging the box")
+		end
 	end
 end
 
-local EP = E.Libs and E.Libs.EP
-if EP then
-	EP:RegisterPlugin("WGAlarm", function()
-		WGA:BuildOptions()
-	end)
-end
+-- Bootstrap (ElvUI plugin OR Standalone ADDON_LOADED) ---------------
 
-if E.initialized then
-	WGA:Initialize()
+if E then
+	local EP = E.Libs and E.Libs.EP
+	if EP then
+		EP:RegisterPlugin("WGAlarm", function()
+			WGA:BuildOptions()
+		end)
+	end
+
+	if E.initialized then
+		WGA:Initialize()
+	else
+		E:RegisterModule(WGA:GetName())
+	end
 else
-	E:RegisterModule(WGA:GetName())
+	local loader = CreateFrame("Frame")
+	loader:RegisterEvent("ADDON_LOADED")
+	loader:SetScript("OnEvent", function(self, event, addonName)
+		if addonName == ADDON_NAME then
+			self:UnregisterEvent("ADDON_LOADED")
+			WGA:Initialize()
+		end
+	end)
 end
