@@ -119,14 +119,22 @@ function WGA:SyncWintergraspTime(force)
 		return true
 	end
 
-	-- If GetWintergraspWaitTime() is nil/0, check if WG is currently in progress (contested = 101)
+	-- If GetWintergraspWaitTime() is nil/0, check if WG is currently in progress:
+	-- 1) Northrend landmark textureIndex == 101 (contested / in dispute)
+	-- 2) Player is outdoors in Northrend (continent 4) where GetWintergraspWaitTime() is nil ONLY during an active battle
 	local texIdx = CheckWintergraspLandmark()
 	if texIdx == 101 then
 		wgActiveNow = true
 		return true
-	else
-		wgActiveNow = false
 	end
+
+	local inInst = IsInInstance()
+	if not inInst and GetCurrentMapContinent and GetCurrentMapContinent() == 4 then
+		wgActiveNow = true
+		return true
+	end
+
+	wgActiveNow = false
 	return false
 end
 
@@ -164,17 +172,22 @@ function WGA:CreatePill()
 		GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
 		GameTooltip:SetText("WGAlarm", 0.2, 0.8, 1.0)
 		local rdb = GetRealmDB()
-		if rdb.nextWG and rdb.nextWG > 0 then
+		if wgActiveNow then
+			GameTooltip:AddLine("Wintergrasp is IN PROGRESS!", 0.2, 1, 0.35)
+			GameTooltip:AddLine("Countdown starts automatically when the battle ends.", 0.8, 0.8, 0.8)
+		elseif rdb.nextWG and rdb.nextWG > 0 then
 			local rem = rdb.nextWG - time()
 			if rem > 0 then
 				GameTooltip:AddDoubleLine("Next Wintergrasp:", FormatTime(rem), 0.9, 0.9, 0.9, 1, 1, 0.2)
 			elseif rem > -BATTLE_DURATION then
-				GameTooltip:AddLine("Wintergrasp is IN PROGRESS!", 0.2, 1, 0.3)
+				GameTooltip:AddLine("Wintergrasp is IN PROGRESS!", 0.2, 1, 0.35)
+				GameTooltip:AddLine("Countdown starts automatically when the battle ends.", 0.8, 0.8, 0.8)
 			else
-				GameTooltip:AddLine("Waiting for timer sync...", 0.7, 0.7, 0.7)
+				GameTooltip:AddLine("Waiting for next battle sync...", 0.7, 0.7, 0.7)
 			end
 		else
-			GameTooltip:AddLine("Visit Northrend or open map to sync once.", 0.8, 0.8, 0.8)
+			GameTooltip:AddLine("Timer not synced yet.", 1, 0.8, 0.2)
+			GameTooltip:AddLine("Enter Northrend once or use /wg set <minutes>.", 0.8, 0.8, 0.8)
 		end
 		GameTooltip:AddDoubleLine("Alarm at:", (WGAlarmDB.alarmMinutes or DEFAULT_ALARM_MIN) .. "m before", 0.75, 0.75, 0.75, 1, 0.8, 0.2)
 		GameTooltip:AddLine("Move via /moveui | /wg help for commands", 0.5, 0.5, 0.5)
@@ -309,7 +322,7 @@ function WGA:UpdateTimerDisplay()
 	end
 
 	if not rdb.nextWG or rdb.nextWG == 0 then
-		pill.text:SetText("WG: Sync...")
+		pill.text:SetText("WG: --:--")
 		pill.text:SetTextColor(0.65, 0.65, 0.7)
 		pill:SetBackdropBorderColor(r, g, b, 1)
 		return
@@ -347,9 +360,15 @@ function WGA:UpdateTimerDisplay()
 	else
 		rdb.nextWG = 0
 		self:SyncWintergraspTime(false)
-		pill.text:SetText("WG: Sync...")
-		pill.text:SetTextColor(0.65, 0.65, 0.7)
-		pill:SetBackdropBorderColor(r, g, b, 1)
+		if wgActiveNow then
+			pill.text:SetText("WG: ACTIVE")
+			pill.text:SetTextColor(0.2, 1.0, 0.35)
+			pill:SetBackdropBorderColor(0.2, 0.9, 0.35, 1)
+		else
+			pill.text:SetText("WG: --:--")
+			pill.text:SetTextColor(0.65, 0.65, 0.7)
+			pill:SetBackdropBorderColor(r, g, b, 1)
+		end
 	end
 end
 
@@ -505,7 +524,9 @@ SlashCmdList["WGALARM"] = function(msg)
 
 	if cmd == "" then
 		WGA:SyncWintergraspTime(true)
-		if rdb.nextWG and rdb.nextWG > 0 then
+		if wgActiveNow then
+			Print("|cff33ff55Wintergrasp is currently IN PROGRESS!|r Next countdown starts automatically when the battle ends.")
+		elseif rdb.nextWG and rdb.nextWG > 0 then
 			local rem = rdb.nextWG - time()
 			if rem > 0 then
 				Print("Next Wintergrasp in |cffffff00" .. FormatTime(rem) .. "|r (alarm set for " .. WGAlarmDB.alarmMinutes .. "m before).")
