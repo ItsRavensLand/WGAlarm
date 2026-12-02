@@ -59,7 +59,7 @@ end
 
 function WGA:SyncWintergraspTime(force)
 	local now = GetTime()
-	if not force and (now - lastSyncCheck) < 5 then
+	if not force and (now - lastSyncCheck) < 2 then
 		return false
 	end
 	lastSyncCheck = now
@@ -432,6 +432,7 @@ function WGA:Initialize()
 
 	self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnZoneSync")
 	self:RegisterEvent("ZONE_CHANGED_NEW_AREA", "OnZoneSync")
+	self:RegisterEvent("UPDATE_WORLD_STATES", "OnMapUpdate")
 	self:RegisterEvent("WORLD_MAP_UPDATE", "OnMapUpdate")
 
 	self:SyncWintergraspTime(true)
