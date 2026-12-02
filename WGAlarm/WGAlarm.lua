@@ -20,6 +20,7 @@ local tickElapsed = 0
 local secondSoundDelay = nil
 local bannerHideTimer = nil
 local bannerPulseTime = 0
+local wgActiveNow = false
 
 -- Helpers -----------------------------------------------------------
 
@@ -57,6 +58,41 @@ end
 
 -- Sync with Blizzard's 3.3.5a GetWintergraspWaitTime() --------------
 
+-- Silently check Northrend map landmark (without opening WorldMapFrame)
+local function CheckWintergraspLandmark()
+	if WorldMapFrame and WorldMapFrame:IsShown() then
+		return nil
+	end
+	local prevCont = GetCurrentMapContinent()
+	local prevZone = GetCurrentMapZone()
+	local prevLevel = GetCurrentMapDungeonLevel and GetCurrentMapDungeonLevel() or 0
+
+	SetMapZoom(4) -- Northrend
+	local texIdx = nil
+	local num = GetNumMapLandmarks and GetNumMapLandmarks() or 0
+	for i = 1, num do
+		local _, desc, textureIndex = GetMapLandmarkInfo(i)
+		if desc == "Control of Wintergrasp" then
+			texIdx = textureIndex
+			break
+		end
+	end
+
+	-- Restore previous map state cleanly
+	if prevCont and prevCont >= 0 then
+		if prevZone and prevZone > 0 then
+			SetMapZoom(prevCont, prevZone)
+		else
+			SetMapZoom(prevCont)
+		end
+		if SetDungeonMapLevel and prevLevel and prevLevel > 0 then
+			SetDungeonMapLevel(prevLevel)
+		end
+	end
+
+	return texIdx
+end
+
 function WGA:SyncWintergraspTime(force)
 	local now = GetTime()
 	if not force and (now - lastSyncCheck) < 2 then
@@ -67,6 +103,7 @@ function WGA:SyncWintergraspTime(force)
 	if not GetWintergraspWaitTime then return false end
 	local waitSec = GetWintergraspWaitTime()
 	if waitSec and waitSec > 0 then
+		wgActiveNow = false
 		local rdb = GetRealmDB()
 		local newNext = time() + math.floor(waitSec)
 		if not rdb.nextWG or rdb.nextWG == 0 or math.abs(newNext - rdb.nextWG) > 20 then
@@ -80,6 +117,15 @@ function WGA:SyncWintergraspTime(force)
 			end
 		end
 		return true
+	end
+
+	-- If GetWintergraspWaitTime() is nil/0, check if WG is currently in progress (contested = 101)
+	local texIdx = CheckWintergraspLandmark()
+	if texIdx == 101 then
+		wgActiveNow = true
+		return true
+	else
+		wgActiveNow = false
 	end
 	return false
 end
@@ -254,6 +300,13 @@ function WGA:UpdateTimerDisplay()
 	end
 
 	local r, g, b = unpack(E.media.bordercolor or { 0, 0, 0 })
+
+	if wgActiveNow then
+		pill.text:SetText("WG: ACTIVE")
+		pill.text:SetTextColor(0.2, 1.0, 0.35)
+		pill:SetBackdropBorderColor(0.2, 0.9, 0.35, 1)
+		return
+	end
 
 	if not rdb.nextWG or rdb.nextWG == 0 then
 		pill.text:SetText("WG: Sync...")
@@ -500,6 +553,11 @@ SlashCmdList["WGALARM"] = function(msg)
 		WGAlarmDB.showPill = false
 		if WGA.pillFrame then WGA.pillFrame:Hide() end
 		Print("Countdown box hidden (15m alarm still active!).")
+	elseif cmd == "debug" then
+		local wt = GetWintergraspWaitTime and GetWintergraspWaitTime() or "nil"
+		local inInst, instType = IsInInstance()
+		local lm = CheckWintergraspLandmark()
+		Print("Debug: waitTime=" .. tostring(wt) .. ", landmark=" .. tostring(lm) .. ", inInstance=" .. tostring(inInst) .. "(" .. tostring(instType) .. "), savedNextWG=" .. tostring(rdb.nextWG))
 	elseif cmd == "config" or cmd == "options" then
 		WGA:BuildOptions()
 		if E.ToggleOptionsUI then
