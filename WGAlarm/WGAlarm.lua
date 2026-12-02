@@ -174,20 +174,22 @@ function WGA:CreatePill()
 		local rdb = GetRealmDB()
 		if wgActiveNow then
 			GameTooltip:AddLine("Wintergrasp is IN PROGRESS!", 0.2, 1, 0.35)
-			GameTooltip:AddLine("Countdown starts automatically when the battle ends.", 0.8, 0.8, 0.8)
+			GameTooltip:AddLine("If WG has started, wait for it to end for timer detection.", 0.85, 0.85, 0.85)
 		elseif rdb.nextWG and rdb.nextWG > 0 then
 			local rem = rdb.nextWG - time()
 			if rem > 0 then
 				GameTooltip:AddDoubleLine("Next Wintergrasp:", FormatTime(rem), 0.9, 0.9, 0.9, 1, 1, 0.2)
 			elseif rem > -BATTLE_DURATION then
 				GameTooltip:AddLine("Wintergrasp is IN PROGRESS!", 0.2, 1, 0.35)
-				GameTooltip:AddLine("Countdown starts automatically when the battle ends.", 0.8, 0.8, 0.8)
+				GameTooltip:AddLine("If WG has started, wait for it to end for timer detection.", 0.85, 0.85, 0.85)
 			else
 				GameTooltip:AddLine("Waiting for next battle sync...", 0.7, 0.7, 0.7)
+				GameTooltip:AddLine("If WG has started, wait for it to end for timer detection.", 0.8, 0.8, 0.8)
 			end
 		else
 			GameTooltip:AddLine("Timer not synced yet.", 1, 0.8, 0.2)
-			GameTooltip:AddLine("Enter Northrend once or use /wg set <minutes>.", 0.8, 0.8, 0.8)
+			GameTooltip:AddLine("If WG has started, wait for it to end for timer detection.", 0.85, 0.85, 0.85)
+			GameTooltip:AddLine("Otherwise enter Northrend once or use /wg set <minutes>.", 0.7, 0.7, 0.7)
 		end
 		GameTooltip:AddDoubleLine("Alarm at:", (WGAlarmDB.alarmMinutes or DEFAULT_ALARM_MIN) .. "m before", 0.75, 0.75, 0.75, 1, 0.8, 0.2)
 		GameTooltip:AddLine("Move via /moveui | /wg help for commands", 0.5, 0.5, 0.5)
