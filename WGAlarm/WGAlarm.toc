@@ -2,7 +2,7 @@
 ## Title: WGAlarm
 ## Notes: Lightweight Wintergrasp timer & 15-minute alarm for WotLK 3.3.5a (works with ElvUI and Standard UI)
 ## Author: ItsRavensLand
-## Version: 1.1.0
+## Version: 1.2.0
 ## OptionalDeps: ElvUI
 ## SavedVariables: WGAlarmDB
 
