@@ -1,8 +1,20 @@
 # WGAlarm (WotLK 3.3.5a)
 
-Lightweight Wintergrasp timer & 15-minute alarm addon for **World of Warcraft: Wrath of the Lich King (3.3.5a / Interface 30300)**.
+<p align="center">
+  <img src="assets/icon-small.png" alt="WGAlarm Icon" />
+</p>
+
+Lightweight Wintergrasp timer, 15-minute alarm & instant Battlemaster queue addon for **World of Warcraft: Wrath of the Lich King (3.3.5a / Interface 30300)**.
 
 Works seamlessly **both with ElvUI 6.09 and without ElvUI (Standard Blizzard UI)**!
+
+## Screenshots
+
+<p align="center">
+  <img src="assets/wg-active.png" alt="WG: ACTIVE timer box" /><br /><br />
+  <img src="assets/wg-alarm-popup.png" alt="15-Minute Wintergrasp Alarm Popup" /><br /><br />
+  <img src="assets/wg-banner.png" alt="Raid Warning Banner" />
+</p>
 
 ## Features
 - **Universal UI Support (`OptionalDeps: ElvUI`):**
