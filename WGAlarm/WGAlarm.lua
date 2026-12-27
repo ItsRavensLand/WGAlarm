@@ -205,9 +205,10 @@ function WGA:CreatePill()
 	end
 
 	local text = f:CreateFontString(nil, "OVERLAY")
-	text:SetFont(font, 11, "OUTLINE")
+	text:SetFont("Fonts\\FRIZQT__.TTF", 9.5, "")
 	text:SetPoint("CENTER", f, "CENTER", 0, 0)
 	text:SetText("WG: --:--")
+	text:SetTextColor(0.88, 0.89, 0.92)
 	f.text = text
 
 	f:SetScript("OnEnter", function(owner)
