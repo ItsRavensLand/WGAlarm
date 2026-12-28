@@ -37,7 +37,14 @@ local function GetUIParent()
 end
 
 local function GetFont()
-	return (E and E.media and E.media.normFont) or "Fonts\\FRIZQT__.TTF"
+	if E and E.media and E.media.normFont then return E.media.normFont end
+	local probe = UIParent:CreateFontString(nil, "OVERLAY")
+	if probe:SetFont("Interface\\AddOns\\ElvUI\\Media\\Fonts\\PTSansNarrow.ttf", 11, "") then
+		probe:Hide()
+		return "Interface\\AddOns\\ElvUI\\Media\\Fonts\\PTSansNarrow.ttf"
+	end
+	probe:Hide()
+	return "Fonts\\ARIALN.TTF"
 end
 
 local function GetBorderColor()
@@ -205,9 +212,11 @@ function WGA:CreatePill()
 	end
 
 	local text = f:CreateFontString(nil, "OVERLAY")
-	text:SetFont("Fonts\\FRIZQT__.TTF", 9.5, "")
+	text:SetFont(font, 11, "")
+	text:SetShadowOffset(1, -1)
+	text:SetShadowColor(0, 0, 0, 0.85)
 	text:SetPoint("CENTER", f, "CENTER", 0, 0)
-	text:SetText("WG: --:--")
+	text:SetText("--:--")
 	text:SetTextColor(0.88, 0.89, 0.92)
 	f.text = text
 
@@ -383,16 +392,18 @@ function WGA:UpdateTimerDisplay()
 
 	local r, g, b = GetBorderColor()
 
+	local pfx = pill._ndDocked and "" or "WG: "
+
 	if wgActiveNow then
-		pill.text:SetText("WG: ACTIVE")
-		pill.text:SetTextColor(0.2, 1.0, 0.35)
+		pill.text:SetText(pfx .. "ACTIVE")
+		pill.text:SetTextColor(0.28, 0.92, 0.50)
 		pill:SetBackdropBorderColor(0.2, 0.9, 0.35, 1)
 		return
 	end
 
 	if not rdb.nextWG or rdb.nextWG == 0 then
-		pill.text:SetText("WG: --:--")
-		pill.text:SetTextColor(0.65, 0.65, 0.7)
+		pill.text:SetText(pfx .. "--:--")
+		pill.text:SetTextColor(0.65, 0.68, 0.74)
 		pill:SetBackdropBorderColor(r, g, b, 1)
 		return
 	end
@@ -402,15 +413,15 @@ function WGA:UpdateTimerDisplay()
 	local alarmSec = (WGAlarmDB.alarmMinutes or DEFAULT_ALARM_MIN) * 60
 
 	if rem > 0 then
-		pill.text:SetText("WG: " .. FormatTime(rem))
+		pill.text:SetText(pfx .. FormatTime(rem))
 		if rem <= 300 then
-			pill.text:SetTextColor(1.0, 0.35, 0.25)
+			pill.text:SetTextColor(0.98, 0.36, 0.30)
 			pill:SetBackdropBorderColor(1.0, 0.35, 0.25, 1)
 		elseif rem <= alarmSec then
-			pill.text:SetTextColor(1.0, 0.82, 0.15)
+			pill.text:SetTextColor(0.98, 0.80, 0.22)
 			pill:SetBackdropBorderColor(1.0, 0.72, 0.1, 1)
 		else
-			pill.text:SetTextColor(0.85, 0.92, 1.0)
+			pill.text:SetTextColor(0.86, 0.90, 0.96)
 			pill:SetBackdropBorderColor(r, g, b, 1)
 		end
 
@@ -423,8 +434,8 @@ function WGA:UpdateTimerDisplay()
 			self.bannerFrame.sub:SetText("Time remaining: " .. FormatTime(rem))
 		end
 	elseif rem > -BATTLE_DURATION then
-		pill.text:SetText("WG: ACTIVE")
-		pill.text:SetTextColor(0.2, 1.0, 0.35)
+		pill.text:SetText(pfx .. "ACTIVE")
+		pill.text:SetTextColor(0.28, 0.92, 0.50)
 		pill:SetBackdropBorderColor(0.2, 0.9, 0.35, 1)
 	else
 		rdb.nextWG = 0
